@@ -44,6 +44,10 @@ Examples:
     parser.add_argument('--no-enrich', action='store_true',
                         help='Skip enrichment (DNS resolve, HTTP probe, CDN detect)')
 
+    # Bruteforce
+    parser.add_argument('--max-brute', type=int, default=10000,
+                        help='Max words for DNS brute force (default: 10000, 0=all)')
+
     # Other
     parser.add_argument('-v', '--verbose', action='store_true', help='Verbose output')
     parser.add_argument('-t', '--threads', type=int, default=10,
@@ -96,6 +100,7 @@ def interactive():
     start_time = time.time()
 
     try:
+        max_brute = args.max_brute if args.max_brute > 0 else None
         results = run_pipeline(
             domain=domain,
             engines=engines,
@@ -103,6 +108,7 @@ def interactive():
             enable_enrich=not args.no_enrich,
             verbose=args.verbose,
             threads=args.threads,
+            max_brute_words=max_brute if max_brute else 0,
         )
     except KeyboardInterrupt:
         print(f'\n{Colors.error("[!] Interrupted by user")}')

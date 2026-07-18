@@ -18,6 +18,7 @@ def discover_subdomains(
     enable_bruteforce: bool = False,
     verbose: bool = False,
     threads: int = 10,
+    max_brute_words: int = 10000,
 ) -> List[SubdomainResult]:
     """Phase 1: Run search engine discovery.
 
@@ -135,7 +136,29 @@ def discover_subdomains(
                     return None
             brute_found = []
             with ThreadPoolExecutor(max_workers=50) as pool:
-                futures = {pool.submit(_resolve, w): w for w in names_list[:2000]}
+                # 使用完整词表，通过 max_workers 控制并发
+                # 分批提交避免 OOM
+                # 限制爆破词数量，避免 DNS 限流和耗时过长
+                # max_brute_words=0 或 None 表示使用全部词表
+                brute_words = names_list
+                if max_brute_words and max_brute_words > 0 and max_brute_words < len(brute_words):
+                    brute_words = names_list[:max_brute_words]
+                if verbose:
+                    print(f"[*] Brute forcing {len(brute_words)} words...")
+                batch_size = 5000
+                for i in range(0, len(brute_words), batch_size):
+                    batch = brute_words[i:i+batch_size]
+                    batch = names_list[i:i+batch_size]
+                    futures = {pool.submit(_resolve, w): w for w in batch}
+                    for future in as_completed(futures):
+                        try:
+                            r = future.result(timeout=10)
+                            if r:
+                                brute_found.append(r)
+                                if verbose:
+                                    print(f"[Brute] {r}")
+                        except Exception:
+                            pass
                 for future in as_completed(futures):
                     try:
                         r = future.result(timeout=10)
@@ -180,8 +203,9 @@ def run_pipeline(
     enable_enrich: bool = True,
     verbose: bool = False,
     threads: int = 10,
+    max_brute_words: int = 10000,
 ) -> List[SubdomainResult]:
-    results = discover_subdomains(domain, engines, enable_bruteforce, verbose, threads)
+    results = discover_subdomains(domain, engines, enable_bruteforce, verbose, threads, max_brute_words=max_brute_words)
     if enable_enrich:
         results = enrich_results(results, verbose)
     return results
